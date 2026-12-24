@@ -95,7 +95,12 @@ Pebble.addEventListener('showConfiguration', function() {
     '<button id="save">Save</button><script>' + feeds.formScript() +
     'var m=document.getElementById("mode"),w=document.getElementById("weather");' +
     'm.selectedIndex=' + theme + ';w.checked=' + enabled + ';document.getElementById("save").onclick=function(){' +
-    'var f=getFeeds();if(f)location.href="pebblejs://close#"+encodeURIComponent(JSON.stringify([m.selectedIndex,w.checked,f]));};</script>';
+    // The SDK serves settings on localhost or opens a local file.
+    'var dest="pebblejs://close#";' +
+    'if(location.protocol==="file:"||location.hostname==="localhost"){' +
+    'var url=new URLSearchParams(location.search).get("return_to");' +
+    'if(/^http:\\/\\/localhost:[0-9]+\\/close\\?$/.test(url))dest=url;}' +
+    'var f=getFeeds();if(f)location.href=dest+encodeURIComponent(JSON.stringify([m.selectedIndex,w.checked,f]));};</script>';
   Pebble.openURL('data:text/html;charset=utf-8,' + encodeURIComponent(page));
 });
 Pebble.addEventListener('webviewclosed', function(event) {
