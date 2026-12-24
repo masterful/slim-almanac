@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "author": "slim almanac",
   "private": true,
+  "scripts": {
+    "test": "node --test test/*.js"
+  },
   "keywords": [
     "pebble-app"
   ],

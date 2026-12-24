@@ -1,7 +1,6 @@
 #include <pebble.h>
 #include "ring.h"
 #include "text.h"
-
 #include "live.h"
 #include "calendars.h"
 
@@ -191,7 +190,10 @@ static void draw(Layer *layer, GContext *ctx) {
   }
 }
 
-static void select_fixture(const char *name) {
+static void select_fixture(const Tuple *fixture) {
+  if (!fixture || fixture->type != TUPLE_CSTRING || !fixture->length) return;
+  const char *name = fixture->value->cstring;
+  if (name[fixture->length - 1] != '\0') return;
   if (!strcmp(name, "live")) data = &live;
   for (size_t i = 0; i < ARRAY_LENGTH(fixtures); i++) {
     if (!strcmp(name, fixtures[i].name)) data = &fixtures[i];
@@ -205,11 +207,14 @@ static void tick(struct tm *time, TimeUnits changed) {
 }
 
 static void received(DictionaryIterator *iter, void *context) {
-  Tuple *name = dict_find(iter, MESSAGE_KEY_Fixture), *light = dict_find(iter, MESSAGE_KEY_Light);
-  if (name && name->type == TUPLE_CSTRING) select_fixture(name->value->cstring);
+  select_fixture(dict_find(iter, MESSAGE_KEY_Fixture));
   live_receive(iter);
-  if (data == &live) select_theme(live_update());
-  else if (light && light->type == TUPLE_INT) select_theme(light->value->int32 != 0);
+  if (data == &live) {
+    select_theme(live_update());
+  } else {
+    int preview = setting(dict_find(iter, MESSAGE_KEY_Light), -1);
+    if (preview == 0 || preview == 1) select_theme(preview);
+  }
   layer_mark_dirty(window_get_root_layer(window));
 }
 

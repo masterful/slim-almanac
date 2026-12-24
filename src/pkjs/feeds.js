@@ -1,6 +1,6 @@
 var calendar = require('./calendar');
 var palette = ['Green', 'Blue', 'Purple', 'Pink', 'Amber'];
-var feeds = JSON.parse(localStorage.getItem('calendars') || '[]');
+var feeds = load();
 var pending = [];
 
 // Limit access to Google iCal endpoints, not sign-in, embed or sharing pages.
@@ -8,13 +8,33 @@ function valid(url) {
   return /^https:\/\/calendar\.google\.com\/calendar\/ical\/[a-z0-9_@+.%~-]+\/(private-[a-z0-9_-]+|public)\/basic\.ics$/i.test(url);
 }
 
+function validRow(item) {
+  return item && typeof item.label === 'string' && typeof item.url === 'string' &&
+    typeof item.color === 'number' && !!palette[item.color];
+}
+
+// A damaged calendar preference must not prevent weather or settings from starting.
+function load() {
+  var rows;
+  try { rows = JSON.parse(localStorage.getItem('calendars') || '[]'); }
+  catch (error) { return []; }
+  if (!Array.isArray(rows) || rows.length > 4) return [];
+  var ids = [];
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    if (!validRow(row) || !valid(row.url)) return [];
+    if (row.id !== Math.floor(row.id) || row.id < 1 || row.id > 255 || ids.indexOf(row.id) >= 0) return [];
+    ids.push(row.id);
+  }
+  return rows;
+}
+
 function save(values) {
   if (!Array.isArray(values) || values.length > 4) return false;
-  var next = [], id = Number(localStorage.getItem('lastCalendarId')) || 0;
+  var next = [], id = Number(localStorage.getItem('lastCalendarId')) & 255;
   for (var i = 0; i < values.length; i++) {
     var item = values[i];
-    if (!item || typeof item.label !== 'string' || typeof item.url !== 'string' ||
-        typeof item.color !== 'number' || !palette[item.color]) return false;
+    if (!validRow(item)) return false;
     var old = feeds.filter(function(f) { return f.id === item.id; })[0];
     var url = item.url.trim() || (old && old.url);
     if (!url || !valid(url) || next.some(function(f) { return f.url === url; })) return false;

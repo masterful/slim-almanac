@@ -49,13 +49,12 @@ function precipitation(h, index, now) {
     var t = h.time[i] / 60;
     if (t - now >= LIMIT || t !== h.time[index] / 60 + (i-index)*60) break;
     var p = h.precipitation_probability[i], code = h.weather_code[i];
-    if (!valid(p) || p < 0 || p > 100) break;
+    if (!valid(p) || p < 0 || p > 100 || !valid(code) || code < 0 || code > 99) break;
     if (p > 0) {
-      if (!valid(code)) break;
       // Signed minutes retain the start of the current forecast hour.
-      return [kind(code), Math.round(p), t - now];
+      return [kind(code), Math.max(1, Math.round(p)), t - now];
     }
-    if (valid(code) && code >= 51) break; // conflicting data is not dry
+    if (code >= 51) break; // conflicting data is not dry
     until = Math.min(t + 60, now + LIMIT);
   }
   return [0, 0, until - now]; // zero duration means unknown

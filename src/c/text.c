@@ -2,19 +2,23 @@
 
 // Byte-oriented glyphs: font, Latin-1 character, advance, height, packed coverage.
 static uint8_t atlas[6144];
+static size_t atlas_size;
 static uint8_t coverage[30][84];
 
 void text_init(void) {
-  resource_load(resource_get_handle(RESOURCE_ID_GLYPHS), atlas, sizeof(atlas));
+  atlas_size = resource_load(resource_get_handle(RESOURCE_ID_GLYPHS), atlas, sizeof(atlas));
 }
 
 static int typeset(Font font, const char *text, int *height) {
   int width = 0;
   memset(coverage, 0, sizeof(coverage));
   for (; *text; text++) {
-    for (const uint8_t *g = atlas; g[2]; g += 4 + (g[2] * g[3] + 3) / 4) {
+    for (size_t pos = 0; pos + 4 <= atlas_size;) {
+      const uint8_t *g = atlas + pos;
+      pos += 4 + (g[2] * g[3] + 3) / 4;
+      if (pos > atlas_size) return width;
       if (g[0] != font || g[1] != (uint8_t)*text) continue;
-      if (width + g[2] > 84 || g[3] > 30) return width;
+      if (width + g[2] > (int)sizeof(coverage[0]) || g[3] > ARRAY_LENGTH(coverage)) return width;
       *height = g[3];
       for (int i = 0; i < g[2] * g[3]; i++) {
         coverage[i / g[2]][width + i % g[2]] = (g[4 + i / 4] >> (2 * (i % 4))) & 3;

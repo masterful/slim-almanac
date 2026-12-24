@@ -1,7 +1,8 @@
 var forecast = require('./forecast');
 var feeds = require('./feeds');
 var enabled = localStorage.getItem('weather') === 'yes';
-var theme = Number(localStorage.getItem('theme')) || 0;
+var theme = Number(localStorage.getItem('theme'));
+if (theme !== 1 && theme !== 2) theme = 0;
 var generation = 0, running = false;
 
 // Serialize calendar replies and weather through one AppMessage outbox.
@@ -21,6 +22,10 @@ function send(message, retries) {
   if (queue.length === 1) flush();
 }
 
+function coordinate(value, limit) {
+  return typeof value === 'number' && Math.abs(value) <= limit;
+}
+
 function refresh() {
   if (!enabled || running) return;
   running = true;
@@ -30,14 +35,15 @@ function refresh() {
     running = false;
     console.log('Forecast unavailable; keeping cached data');
   }
-  navigator.geolocation.getCurrentPosition(function(position) {
+  function located(position) {
     if (version !== generation) return;
-    var lat = +position.coords.latitude.toFixed(2), lon = +position.coords.longitude.toFixed(2);
+    var coords = position && position.coords;
+    if (!coords || !coordinate(coords.latitude, 90) || !coordinate(coords.longitude, 180)) return failed();
+    var lat = +coords.latitude.toFixed(2), lon = +coords.longitude.toFixed(2);
     var request = new XMLHttpRequest();
-    request.open('GET', 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon +
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon +
       '&hourly=temperature_2m,precipitation_probability,weather_code&timeformat=unixtime&timezone=GMT' +
-      '&past_hours=2&forecast_hours=338', true);
-    request.timeout = 25000;
+      '&past_hours=2&forecast_hours=338';
     request.onerror = request.ontimeout = failed;
     request.onload = function() {
       if (version !== generation) return;
@@ -49,8 +55,16 @@ function refresh() {
         send({Theme: theme, Enabled: 1, Forecast: packet}, 2);
       } catch (error) { failed(); }
     };
-    request.send();
-  }, failed, {enableHighAccuracy: false, timeout: 20000, maximumAge: 15 * 60000});
+    try {
+      request.open('GET', url, true);
+      request.timeout = 25000;
+      request.send();
+    } catch (error) { failed(); }
+  }
+  try {
+    navigator.geolocation.getCurrentPosition(located, failed,
+      {enableHighAccuracy: false, timeout: 20000, maximumAge: 15 * 60000});
+  } catch (error) { failed(); }
 }
 
 function sync() {
@@ -91,7 +105,8 @@ Pebble.addEventListener('webviewclosed', function(event) {
   try { settings = JSON.parse(event.response); } catch (error) {
     try { settings = JSON.parse(decodeURIComponent(event.response)); } catch (invalid) { return; }
   }
-  if (!settings || [0,1,2].indexOf(settings[0]) < 0 || typeof settings[1] !== 'boolean') return;
+  if (!Array.isArray(settings) || [0,1,2].indexOf(settings[0]) < 0 ||
+      typeof settings[1] !== 'boolean') return;
   if (settings.length > 2 && !feeds.save(settings[2])) return;
   generation++;
   running = false;

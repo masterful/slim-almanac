@@ -18,6 +18,9 @@ static void configure(const uint8_t *bytes, int length) {
   for (int i = 0; i < bytes[0]; i++) {
     uint8_t id = bytes[1 + 2*i], color = bytes[2 + 2*i];
     if (!id || color >= 5) return;
+    for (int j = 0; j < i; j++) {
+      if (ordered[j].id == id) return;
+    }
     for (int j = 0; j < count; j++) {
       if (sources[j].id == id) ordered[i] = sources[j];
     }
@@ -38,10 +41,10 @@ void calendars_receive(DictionaryIterator *iter) {
   for (int i = 0; i < count; i++) {
     Source *s = &sources[i];
     if (s->id != p[0]) continue;
-    if (!p[1]) {
+    if (p[1] == 0 && packet->length == 2) {
       s->failed = true;
-    } else if (packet->length == 6 + sizeof(s->bits)) {
-      s->base = p[2] | p[3] << 8 | p[4] << 16 | (p[5] & 127) << 24;
+    } else if (p[1] == 1 && packet->length == 6 + sizeof(s->bits)) {
+      s->base = utc_minute(p + 2);
       memcpy(s->bits, p + 6, sizeof(s->bits));
       s->failed = false;
     }
@@ -76,7 +79,7 @@ bool calendars_fill(uint8_t minutes[720], int now) {
   for (int i = 0; i < count; i++) {
     const Source *s = &sources[i];
     int age = now - s->base;
-    if (s->failed || age < 0 || age >= 60) incomplete = true;
+    if (!s->base || s->failed || age < 0 || age >= 60) incomplete = true;
     if (!s->base || age < 0 || age > 240) continue;
     for (int m = 0; m < 720; m++) {
       int bit = age + m;

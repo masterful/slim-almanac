@@ -16,30 +16,33 @@ typedef struct {
 } Forecast;
 static Forecast forecast;
 
-static int minutes_utc(void) {
-  const uint8_t *p = forecast.fetched;
-  return p[0] | p[1] << 8 | p[2] << 16 | (p[3] & 127) << 24;
+static bool valid_forecast(const Forecast *f) {
+  return f->version == 1 && f->light <= 1 && f->kind <= STORM && f->probability <= 100;
 }
 
 static int read16(const uint8_t *p) { return p[0] | p[1] << 8; }
 
 void live_init(void) {
   theme = persist_read_int(KEY_THEME);
+  if (theme < AUTO || theme > DARK) theme = AUTO;
   enabled = persist_read_bool(KEY_ENABLED);
-  if (enabled) persist_read_data(KEY_FORECAST, &forecast, sizeof(forecast));
+  if (!enabled) return;
+  int size = persist_read_data(KEY_FORECAST, &forecast, sizeof(forecast));
+  if (size != (int)sizeof(forecast) || !valid_forecast(&forecast)) forecast = (Forecast){0};
 }
 
 void live_receive(DictionaryIterator *iter) {
   calendars_receive(iter);
-  Tuple *mode = dict_find(iter, MESSAGE_KEY_Theme);
-  Tuple *use = dict_find(iter, MESSAGE_KEY_Enabled);
+  int mode = setting(dict_find(iter, MESSAGE_KEY_Theme), theme);
+  int use = setting(dict_find(iter, MESSAGE_KEY_Enabled), enabled);
   Tuple *packet = dict_find(iter, MESSAGE_KEY_Forecast);
-  if (mode && mode->length && mode->value->uint8 <= DARK && theme != mode->value->uint8) {
-    theme = mode->value->uint8;
+  if (mode >= AUTO && mode <= DARK && theme != mode) {
+    theme = mode;
     persist_write_int(KEY_THEME, theme);
   }
-  if (use && use->length && enabled != !!use->value->uint8) {
-    enabled = !!use->value->uint8;
+  if ((use == 0 || use == 1) && enabled != use) {
+    enabled = use;
+    last_request = 0;
     persist_write_bool(KEY_ENABLED, enabled);
     if (!enabled) {
       memset(&forecast, 0, sizeof(forecast));
@@ -50,7 +53,7 @@ void live_receive(DictionaryIterator *iter) {
       packet->length > sizeof(forecast) || packet->length % 2) return;
   Forecast next = {0};
   memcpy(&next, packet->value->data, packet->length);
-  if (next.version != 1 || next.kind > STORM || next.probability > 100) return;
+  if (!valid_forecast(&next)) return;
   forecast = next;
   persist_write_data(KEY_FORECAST, &forecast, sizeof(forecast));
 }
@@ -97,13 +100,13 @@ static void precipitation(int age) {
            unit == 1440 ? "day" : unit == 60 ? "hr" : "m");
 }
 
-static bool daylight(int fetched, int age) {
+static bool update_solar(int fetched, int age) {
   bool light = forecast.light;
   for (unsigned i = 0; i < sizeof(forecast.marks); i += 2) {
     int mark = read16(forecast.marks + i), delta = mark & 0x7fff;
     if (!delta) break;
     if (delta <= age && (mark & 0x8000)) light = !light;
-    if (delta < age || delta >= age + 720 || live.mark_count == 8) continue;
+    if (delta < age || delta >= age + 720 || live.mark_count == ARRAY_LENGTH(live.marks)) continue;
     time_t when = (fetched + delta) * 60;
     struct tm local = *localtime(&when);
     live.marks[live.mark_count++] = 60 * local.tm_hour + local.tm_min;
@@ -115,7 +118,7 @@ bool live_update(void) {
   static const char *days[] = {"Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"};
   time_t stamp = time(NULL);
   struct tm local = *localtime(&stamp), utc = *gmtime(&stamp);
-  int now = stamp / 60, fetched = minutes_utc(), age = now - fetched;
+  int now = stamp / 60, fetched = utc_minute(forecast.fetched), age = now - fetched;
   live = (Face){.probability = "--", .countdown = "--", .missing_temps = true};
   live.local = local.tm_hour * 60 + local.tm_min;
   live.offset = live.local - (utc.tm_hour * 60 + utc.tm_min);
@@ -124,13 +127,11 @@ bool live_update(void) {
   strftime(live.date, sizeof(live.date), "%d", &local);
   bool light = false;
   request_updates(now, enabled && (!forecast.version || now / 60 != fetched / 60 || age < 0));
-  if (enabled) {
-    if (forecast.version == 1 && age >= 0 && age < 2880) {
-      light = daylight(fetched, age);
-      temperatures(now, fetched);
-      precipitation(age);
-      live.stale = age >= 120;
-    }
+  if (enabled && forecast.version && age >= 0 && age < 2880) {
+    light = update_solar(fetched, age);
+    temperatures(now, fetched);
+    precipitation(age);
+    live.stale = age >= 120;
   }
   return theme == AUTO ? light : theme == LIGHT;
 }
