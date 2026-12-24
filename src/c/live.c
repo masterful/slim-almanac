@@ -123,7 +123,9 @@ bool live_update(void) {
   live.local = local.tm_hour * 60 + local.tm_min;
   live.offset = live.local - (utc.tm_hour * 60 + utc.tm_min);
   strcpy(live.weekday, days[local.tm_wday]);
-  strftime(live.clock, sizeof(live.clock), "%H:%M", &local);
+  bool use_24h = clock_is_24h_style();
+  strftime(live.clock, sizeof(live.clock), use_24h ? "%H:%M" : "%I:%M", &local);
+  if (!use_24h && live.clock[0] == '0') memmove(live.clock, live.clock + 1, sizeof(live.clock) - 1);
   strftime(live.date, sizeof(live.date), "%d", &local);
   bool light = false;
   request_updates(now, enabled && (!forecast.version || now / 60 != fetched / 60 || age < 0));

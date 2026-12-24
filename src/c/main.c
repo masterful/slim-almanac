@@ -146,11 +146,30 @@ static void sword(GContext *ctx, int a, bool hour) {
   }
 }
 
+static void draw_status(GContext *ctx, BatteryChargeState battery) {
+  if (!battery.is_charging && battery.charge_percent < 10) {
+    graphics_context_set_fill_color(ctx, orange);
+    graphics_fill_rect(ctx, GRect(57,124,20,12), 2, GCornersAll);
+    graphics_fill_rect(ctx, GRect(78,127,2,6), 0, GCornerNone);
+    graphics_context_set_fill_color(ctx, bg);
+    graphics_fill_rect(ctx, GRect(59,126,16,8), 0, GCornerNone);
+    line(ctx, orange, 1, GPoint(61,127), GPoint(61,132));
+  }
+  if (!connection_service_peek_pebble_app_connection()) {
+    const GPoint rune[] = {{59,158}, {69,148}, {64,143}, {64,163}, {69,158}, {59,148}};
+    for (size_t i = 1; i < ARRAY_LENGTH(rune); i++) line(ctx, fg, 1, rune[i-1], rune[i]);
+    line(ctx, orange, 1, GPoint(73,150), GPoint(79,156));
+    line(ctx, orange, 1, GPoint(73,156), GPoint(79,150));
+  }
+}
+
 static void draw(Layer *layer, GContext *ctx) {
   graphics_context_set_fill_color(ctx, bg);
   graphics_fill_rect(ctx, layer_get_bounds(layer), 0, GCornerNone);
   calendar(ctx);
   icon(ctx);
+  BatteryChargeState battery = battery_state_service_peek();
+  if (data == &live) draw_status(ctx, battery);
   int utc = (data->local - data->offset + 1440) % 1440;
   int a = bearing(utc % 720);
   GBitmap *fb = graphics_capture_frame_buffer(ctx);
@@ -165,6 +184,11 @@ static void draw(Layer *layer, GContext *ctx) {
     label(fb, WEEKDAY, data->weekday, GPoint(163,130), 0, fg,bg,false);
     label(fb, DATE, data->date, GPoint(196,130), 0, bg,fg,true);
     label(fb, CLOCK, data->clock, GPoint(130,176), 0, fg,bg,false);
+    if (data == &live && battery.is_charging) {
+      char percent[5];
+      snprintf(percent, sizeof(percent), "%u%%", battery.charge_percent);
+      label(fb, WEATHER, percent, GPoint(77,130), 0, fg,bg,false);
+    }
     strip(fb, a, 0, 70, 4, orange);
     char digits[4];
     snprintf(digits, sizeof(digits), "%02d", utc / 60);
@@ -218,6 +242,14 @@ static void received(DictionaryIterator *iter, void *context) {
   layer_mark_dirty(window_get_root_layer(window));
 }
 
+static void battery_changed(BatteryChargeState state) {
+  if (data == &live) layer_mark_dirty(window_get_root_layer(window));
+}
+
+static void connection_changed(bool connected) {
+  if (data == &live) layer_mark_dirty(window_get_root_layer(window));
+}
+
 int main(void) {
   text_init();
   live_init();
@@ -228,7 +260,11 @@ int main(void) {
   layer_set_update_proc(window_get_root_layer(window), draw);
   window_stack_push(window, false);
   tick_timer_service_subscribe(MINUTE_UNIT, tick);
+  battery_state_service_subscribe(battery_changed);
+  connection_service_subscribe((ConnectionHandlers){.pebble_app_connection_handler = connection_changed});
   app_event_loop();
+  connection_service_unsubscribe();
+  battery_state_service_unsubscribe();
   tick_timer_service_unsubscribe();
   window_destroy(window);
 }
