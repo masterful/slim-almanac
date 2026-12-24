@@ -1,0 +1,60 @@
+{
+  "name": "slim-almanac",
+  "version": "0.1.0",
+  "author": "slim almanac",
+  "private": true,
+  "keywords": [
+    "pebble-app"
+  ],
+  "pebble": {
+    "displayName": "slim almanac",
+    "uuid": "cab7f875-419e-4049-813c-f02a110c09e2",
+    "sdkVersion": "3",
+    "projectType": "native",
+    "manifestVersion": 2,
+    "targetPlatforms": [
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": true
+    },
+    "enableMultiJS": true,
+    "capabilities": [
+      "configurable",
+      "location"
+    ],
+    "usesPermissions": [
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "api.open-meteo.com",
+            "calendar.google.com"
+          ]
+        }
+      }
+    ],
+    "messageKeys": [
+      "Fixture",
+      "Light",
+      "Theme",
+      "Enabled",
+      "Refresh",
+      "Forecast",
+      "Calendar",
+      "CalendarList"
+    ],
+    "resources": {
+      "media": [
+        {
+          "type": "raw",
+          "name": "GLYPHS",
+          "file": "data/glyphs.bin"
+        }
+      ]
+    }
+  },
+  "dependencies": {
+    "ical.js": "2.2.1"
+  }
+}

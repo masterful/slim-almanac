@@ -1,0 +1,103 @@
+var forecast = require('./forecast');
+var feeds = require('./feeds');
+var enabled = localStorage.getItem('weather') === 'yes';
+var theme = Number(localStorage.getItem('theme')) || 0;
+var generation = 0, running = false;
+
+// Serialize calendar replies and weather through one AppMessage outbox.
+var queue = [];
+function flush() {
+  var item = queue[0];
+  if (!item) return;
+  function next() { queue.shift(); flush(); }
+  if (item.version !== generation) return next();
+  Pebble.sendAppMessage(item.message, next, function() {
+    if (item.retries-- > 0) setTimeout(flush, 1500);
+    else next();
+  });
+}
+function send(message, retries) {
+  queue.push({message: message, retries: retries, version: generation});
+  if (queue.length === 1) flush();
+}
+
+function refresh() {
+  if (!enabled || running) return;
+  running = true;
+  var version = generation;
+  function failed() {
+    if (version !== generation) return;
+    running = false;
+    console.log('Forecast unavailable; keeping cached data');
+  }
+  navigator.geolocation.getCurrentPosition(function(position) {
+    if (version !== generation) return;
+    var lat = +position.coords.latitude.toFixed(2), lon = +position.coords.longitude.toFixed(2);
+    var request = new XMLHttpRequest();
+    request.open('GET', 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon +
+      '&hourly=temperature_2m,precipitation_probability,weather_code&timeformat=unixtime&timezone=GMT' +
+      '&past_hours=2&forecast_hours=338', true);
+    request.timeout = 25000;
+    request.onerror = request.ontimeout = failed;
+    request.onload = function() {
+      if (version !== generation) return;
+      if (request.status !== 200) return failed();
+      try {
+        var packet = forecast.encode(JSON.parse(request.responseText).hourly,
+                                     Math.floor(Date.now() / 60000), lat, lon);
+        running = false;
+        send({Theme: theme, Enabled: 1, Forecast: packet}, 2);
+      } catch (error) { failed(); }
+    };
+    request.send();
+  }, failed, {enableHighAccuracy: false, timeout: 20000, maximumAge: 15 * 60000});
+}
+
+function sync() {
+  send({Theme: theme, Enabled: +enabled, CalendarList: feeds.list()}, 2);
+  feeds.refresh(send);
+  refresh();
+}
+Pebble.addEventListener('ready', sync);
+Pebble.addEventListener('appmessage', function(e) {
+  if (e.payload.Refresh & 1) refresh();
+  if (e.payload.Refresh & 2) {
+    send({CalendarList: feeds.list()}, 2);
+    feeds.refresh(send);
+  }
+});
+
+Pebble.addEventListener('showConfiguration', function() {
+  var page = '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<style>body{font:18px system-ui;margin:2rem;line-height:1.5}select,button,input:not([type=checkbox]){font:inherit;padding:.5em;width:100%;box-sizing:border-box;margin:.2em 0}fieldset{margin:1em 0;min-width:0}fieldset div{display:flex;gap:.3em}fieldset button{font-size:.9em}#save{margin-top:1.5em}</style>' +
+    '<h2>slim almanac</h2><label>Theme<select id="mode"><option>Auto</option><option>Light</option>' +
+    '<option>Dark</option></select></label><p>Auto is light from sunrise to sunset. Without solar data it stays dark.</p>' +
+    '<label><input id="weather" type="checkbox"> Weather and solar times</label>' +
+    '<p>Uses phone location. Coordinates rounded to 0.01° are sent hourly to Open-Meteo. ' +
+    'Turning this off clears the watch forecast.</p><p>Weather data by <a href="https://open-meteo.com/">Open-Meteo</a>.</p>' +
+    '<h3>Google calendars</h3><p>Add up to four iCal feeds. The first busy calendar wins overlaps.</p>' +
+    '<p>Secret links grant calendar access. They stay in phone storage. Only availability and colours go to the watch.</p>' +
+    '<div id="calendars"></div><button id="add">+ Add calendar</button>' +
+    '<button id="save">Save</button><script>' + feeds.formScript() +
+    'var m=document.getElementById("mode"),w=document.getElementById("weather");' +
+    'm.selectedIndex=' + theme + ';w.checked=' + enabled + ';document.getElementById("save").onclick=function(){' +
+    'var f=getFeeds();if(f)location.href="pebblejs://close#"+encodeURIComponent(JSON.stringify([m.selectedIndex,w.checked,f]));};</script>';
+  Pebble.openURL('data:text/html;charset=utf-8,' + encodeURIComponent(page));
+});
+Pebble.addEventListener('webviewclosed', function(event) {
+  if (!event.response) return;
+  var settings;
+  // Some phone clients already decoded the fragment. Preserve %40 in iCal paths.
+  try { settings = JSON.parse(event.response); } catch (error) {
+    try { settings = JSON.parse(decodeURIComponent(event.response)); } catch (invalid) { return; }
+  }
+  if (!settings || [0,1,2].indexOf(settings[0]) < 0 || typeof settings[1] !== 'boolean') return;
+  if (settings.length > 2 && !feeds.save(settings[2])) return;
+  generation++;
+  running = false;
+  theme = settings[0];
+  enabled = settings[1];
+  localStorage.setItem('theme', theme);
+  localStorage.setItem('weather', enabled ? 'yes' : 'no');
+  sync();
+});

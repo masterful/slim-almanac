@@ -1,0 +1,13 @@
+# SDK and npm outputs
+/build/
+/.lock-waf*
+/node_modules/
+*.pbw
+
+# Local design handoff, preview captures and development utilities
+/assets/
+/docs/
+/tools/
+/support/
+__pycache__/
+.env*
