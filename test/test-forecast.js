@@ -65,6 +65,24 @@ global.XMLHttpRequest = class {
   send() { response = this; }
 };
 require('../src/pkjs/index');
+// Run the generated settings script with the callback CloudPebble appends.
+let page;
+Pebble.openURL = url => { page = decodeURIComponent(url.slice(url.indexOf(',') + 1)); };
+events.showConfiguration();
+for (const url of ['https://cloudpebble.repebble.com/ide/emulator/config?',
+                   'http://localhost:1234/close?', 'https://example.org/', '', 'javascript:alert(1)']) {
+  const fields = {mode: {}, weather: {}, feeds: {}, calendars: {children: []}, add: {}, save: {}};
+  const context = {document: {getElementById: id => fields[id]}, URLSearchParams,
+    location: {search: url && '?return_to=' + encodeURIComponent(url)}};
+  require('node:vm').runInNewContext(page.split('<script>')[1].split('</script>')[0], context);
+  fields.mode.selectedIndex = 1;
+  fields.save.onclick();
+  const external = url.startsWith('http');
+  assert.equal(!!fields.feeds.hidden, external);
+  assert.equal(decodeURIComponent(context.location.href),
+    external ? url + '[1,false]' : 'pebblejs://close#[1,false,[]]');
+}
+
 events.ready();
 assert.equal(requests, 0);
 events.webviewclosed({response: '[1,true]'});

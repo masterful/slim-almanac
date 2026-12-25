@@ -89,18 +89,19 @@ Pebble.addEventListener('showConfiguration', function() {
     '<label><input id="weather" type="checkbox"> Weather and solar times</label>' +
     '<p>Uses phone location. Coordinates rounded to 0.01° are sent hourly to Open-Meteo. ' +
     'Turning this off clears the watch forecast.</p><p>Weather data by <a href="https://open-meteo.com/">Open-Meteo</a>.</p>' +
-    '<h3>Google calendars</h3><p>Add up to four iCal feeds. The first busy calendar wins overlaps.</p>' +
+    '<section id="feeds"><h3>Google calendars</h3><p>Add up to four iCal feeds. The first busy calendar wins overlaps.</p>' +
     '<p>Secret links grant calendar access. They stay in phone storage. Only availability and colours go to the watch.</p>' +
-    '<div id="calendars"></div><button id="add">+ Add calendar</button>' +
-    '<button id="save">Save</button><script>' + feeds.formScript() +
+    '<div id="calendars"></div><button id="add">+ Add calendar</button></section>' +
+    '<button id="save">Save</button><script>' +
+    'var url=location.search&&new URLSearchParams(location.search).get("return_to");' +
+    'if(!/^https?:\\/\\//i.test(url))url=null;' +
+    'if(url){document.getElementById("feeds").hidden=true;}else{' + feeds.formScript() + '}' +
     'var m=document.getElementById("mode"),w=document.getElementById("weather");' +
     'm.selectedIndex=' + theme + ';w.checked=' + enabled + ';document.getElementById("save").onclick=function(){' +
-    // The SDK serves settings on localhost or opens a local file.
-    'var dest="pebblejs://close#";' +
-    'if(location.protocol==="file:"||location.hostname==="localhost"){' +
-    'var url=new URLSearchParams(location.search).get("return_to");' +
-    'if(/^http:\\/\\/localhost:[0-9]+\\/close\\?$/.test(url))dest=url;}' +
-    'var f=getFeeds();if(f)location.href=dest+encodeURIComponent(JSON.stringify([m.selectedIndex,w.checked,f]));};</script>';
+    // Only the phone callback receives calendar data. Omitting it preserves saved feeds.
+    'var settings=[m.selectedIndex,w.checked];' +
+    'if(!url){var f=getFeeds();if(!f)return;settings.push(f);}' +
+    'location.href=(url||"pebblejs://close#")+encodeURIComponent(JSON.stringify(settings));};</script>';
   Pebble.openURL('data:text/html;charset=utf-8,' + encodeURIComponent(page));
 });
 Pebble.addEventListener('webviewclosed', function(event) {
