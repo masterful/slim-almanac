@@ -84,25 +84,33 @@ Pebble.addEventListener('appmessage', function(e) {
 Pebble.addEventListener('showConfiguration', function() {
   var page = '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<meta name="color-scheme" content="light dark">' +
-    '<style>:root{color-scheme:light dark;background:#fff;color:#181818}' +
-    'body{font:18px system-ui;margin:2rem;line-height:1.5}' +
+    '<style>:root{color-scheme:light dark;--paper:#fff;--ink:#181818}' +
+    'html,body{background:var(--paper)}' +
+    // Set text directly in the iOS web view rather than relying on root inheritance.
+    'html,body,h2,h3,p,label,legend,summary,small{color:var(--ink);-webkit-text-fill-color:currentColor}' +
+    'body{font:18px system-ui;max-width:32rem;margin:1.25rem auto;padding:0 1.25rem;line-height:1.4}' +
+    'h2,h3{margin:0 0 .5rem}p,details{font-size:1rem;margin:.25rem 0 .75rem}summary{cursor:pointer}' +
+    'section{margin-top:1.25rem;border-top:1px solid #888;padding-top:1rem}' +
     'select,button,input:not([type=checkbox]){font:inherit;padding:.5em;width:100%;box-sizing:border-box;margin:.2em 0;' +
     'background-color:#f2f2f2;color:inherit;border:1px solid #888;border-radius:.3em}' +
     'button:disabled{opacity:.5}input::placeholder{color:#606060;opacity:1}a{color:#064fb5}' +
-    '@media (prefers-color-scheme:dark){:root{background:#121212;color:#f5f5f5}' +
+    '@media (prefers-color-scheme:dark){:root{--paper:#121212;--ink:#f5f5f5}' +
     'select,button,input:not([type=checkbox]){background-color:#292929}' +
     'input::placeholder{color:#bbb}a{color:#93c5ff}}' +
     'fieldset{margin:1em 0;min-width:0}fieldset div{display:flex;gap:.3em}' +
-    'fieldset button{font-size:.9em}#save{margin-top:1.5em}</style>' +
-    '<h2>slim almanac</h2><label>Theme<select id="mode"><option>Auto</option><option>Light</option>' +
-    '<option>Dark</option></select></label><p>Auto is light from sunrise to sunset. Without solar data it stays dark.</p>' +
+    'fieldset button{font-size:.9em}#save{margin-top:1.5em}' +
+    'small{display:block;text-align:center;color:#808080}</style>' +
+    '<h2>slim almanac</h2><label>Watch theme<select id="mode"><option>Auto</option><option>Light</option>' +
+    '<option>Dark</option></select></label><p>Auto is light from sunrise to sunset. Without solar times, it stays dark.</p>' +
     '<label><input id="weather" type="checkbox"> Weather and solar times</label>' +
-    '<p>Uses phone location. Coordinates rounded to 0.01° are sent hourly to Open-Meteo. ' +
-    'Turning this off clears the watch forecast.</p><p>Weather data by <a href="https://open-meteo.com/">Open-Meteo</a>.</p>' +
-    '<section id="feeds"><h3>Google calendars</h3><p>Add up to four iCal feeds. The first busy calendar wins overlaps.</p>' +
-    '<p>Secret links grant calendar access. They stay in phone storage. Only availability and colours go to the watch.</p>' +
+    '<p>Uses your location for hourly forecasts from <a href="https://open-meteo.com/">Open-Meteo</a>.</p>' +
+    '<details><summary>How location is used</summary><p>Your phone sends coordinates rounded to 0.01° to Open-Meteo each hour. ' +
+    'Turning this off clears the forecast on your watch.</p></details>' +
+    '<section id="feeds"><h3>Google calendars</h3><p>Up to four iCal feeds. When events overlap, the first calendar takes priority.</p>' +
+    '<details><summary>Calendar privacy</summary><p>Anyone with an iCal link can read that calendar. ' +
+    'Links stay on your phone. Only busy times and colours go to your watch.</p></details>' +
     '<div id="calendars"></div><button id="add">+ Add calendar</button></section>' +
-    '<button id="save">Save</button><script>' +
+    '<button id="save">Save</button><small>Settings v2</small><script>' +
     'var url=location.search&&new URLSearchParams(location.search).get("return_to");' +
     'if(!/^https?:\\/\\//i.test(url))url=null;' +
     'if(url){document.getElementById("feeds").hidden=true;}else{' + feeds.formScript() + '}' +
