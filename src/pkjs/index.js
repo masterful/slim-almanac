@@ -83,7 +83,17 @@ Pebble.addEventListener('appmessage', function(e) {
 
 Pebble.addEventListener('showConfiguration', function() {
   var page = '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<style>body{font:18px system-ui;margin:2rem;line-height:1.5}select,button,input:not([type=checkbox]){font:inherit;padding:.5em;width:100%;box-sizing:border-box;margin:.2em 0}fieldset{margin:1em 0;min-width:0}fieldset div{display:flex;gap:.3em}fieldset button{font-size:.9em}#save{margin-top:1.5em}</style>' +
+    '<meta name="color-scheme" content="light dark">' +
+    '<style>:root{color-scheme:light dark;background:#fff;color:#181818}' +
+    'body{font:18px system-ui;margin:2rem;line-height:1.5}' +
+    'select,button,input:not([type=checkbox]){font:inherit;padding:.5em;width:100%;box-sizing:border-box;margin:.2em 0;' +
+    'background-color:#f2f2f2;color:inherit;border:1px solid #888;border-radius:.3em}' +
+    'button:disabled{opacity:.5}input::placeholder{color:#606060;opacity:1}a{color:#064fb5}' +
+    '@media (prefers-color-scheme:dark){:root{background:#121212;color:#f5f5f5}' +
+    'select,button,input:not([type=checkbox]){background-color:#292929}' +
+    'input::placeholder{color:#bbb}a{color:#93c5ff}}' +
+    'fieldset{margin:1em 0;min-width:0}fieldset div{display:flex;gap:.3em}' +
+    'fieldset button{font-size:.9em}#save{margin-top:1.5em}</style>' +
     '<h2>slim almanac</h2><label>Theme<select id="mode"><option>Auto</option><option>Light</option>' +
     '<option>Dark</option></select></label><p>Auto is light from sunrise to sunset. Without solar data it stays dark.</p>' +
     '<label><input id="weather" type="checkbox"> Weather and solar times</label>' +
